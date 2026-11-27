@@ -14,6 +14,14 @@ export class FirebaseManager {
     }
 
     this.db = firebase.firestore();
+    try {
+      this.db.settings({
+        experimentalForceLongPolling: true,
+        merge: true
+      });
+    } catch (e) {
+      // Ignorar si la configuración ya estaba aplicada
+    }
     this.diccionarioEstados = {};
     const sesionGuardada = localStorage.getItem("usuario_ce_mapa");
     this.usuarioActual = sesionGuardada ? sesionGuardada.trim().toUpperCase() : null;
@@ -150,7 +158,16 @@ export class FirebaseManager {
 
   async verificarUsuarioEnFirebase(usuarioID, pin) {
     const idLimpio = usuarioID.trim().toLowerCase();
-    const docRef = await this.db.collection("usuarios_autorizados").doc(idLimpio).get();
+    let docRef;
+
+    try {
+      docRef = await this.db.collection("usuarios_autorizados").doc(idLimpio).get();
+    } catch (err) {
+      if (err.code === "unavailable" || (err.message && err.message.toLowerCase().includes("offline"))) {
+        throw new Error("⚠️ No se pudo conectar con Firebase. Revisa tu señal de internet e inténtalo de nuevo.");
+      }
+      throw err;
+    }
 
     if (!docRef.exists) {
       throw new Error("❌ El usuario no está autorizado en el sistema.");
