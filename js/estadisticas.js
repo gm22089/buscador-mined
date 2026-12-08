@@ -35,12 +35,7 @@ async function iniciarEstadisticas() {
     eventosBD = [];
     Object.keys(estadosDict).forEach(codigo => {
       const info = db.getEstado(codigo);
-      const ce = mapaPorCodigo[codigo] || {
-        nombre: "Centro Educativo no encontrado en catálogo",
-        departamento: "Sin Departamento",
-        municipio: "Sin Municipio",
-        distrito: "Sin Distrito"
-      };
+      const ce = mapaPorCodigo[codigo]; if (!ce) return;
 
       info.historial.forEach(item => {
         // Omitir eventos internos de reinicio a "Sin Visitar"
@@ -71,6 +66,8 @@ async function iniciarEstadisticas() {
   }
 }
 
+const jerarquiaOficial = api.obtenerJerarquiaOficial();
+
 function poblarFiltros() {
   const usuariosUnicos = [...new Set(eventosBD.map(r => r.usuario))].sort((a, b) => a.localeCompare(b, 'es'));
   usuariosUnicos.forEach(u => {
@@ -80,8 +77,8 @@ function poblarFiltros() {
     selUsuario.appendChild(opt);
   });
 
-  const deptosUnicos = [...new Set(catalogoNacional.map(c => c.departamento))].sort((a, b) => a.localeCompare(b, 'es'));
-  deptosUnicos.forEach(d => {
+  const deptosOficiales = Object.keys(jerarquiaOficial).sort((a, b) => a.localeCompare(b, 'es'));
+  deptosOficiales.forEach(d => {
     const opt = document.createElement("option");
     opt.value = d;
     opt.textContent = d;
@@ -95,12 +92,16 @@ function actualizarSelectorMunicipios() {
   const deptoSeleccionado = selDepto.value;
   selMuni.innerHTML = `<option value="TODOS">Todos los municipios</option>`;
 
-  const base = deptoSeleccionado === "TODOS"
-    ? catalogoNacional
-    : catalogoNacional.filter(c => c.departamento === deptoSeleccionado);
+  let munisLista = [];
+  if (deptoSeleccionado === "TODOS") {
+    Object.values(jerarquiaOficial).forEach(munisObj => {
+      munisLista.push(...Object.keys(munisObj));
+    });
+  } else if (jerarquiaOficial[deptoSeleccionado]) {
+    munisLista = Object.keys(jerarquiaOficial[deptoSeleccionado]);
+  }
 
-  const munisUnicos = [...new Set(base.map(c => c.municipio))].sort((a, b) => a.localeCompare(b, 'es'));
-  munisUnicos.forEach(m => {
+  [...new Set(munisLista)].sort((a, b) => a.localeCompare(b, 'es')).forEach(m => {
     const opt = document.createElement("option");
     opt.value = m;
     opt.textContent = m;
@@ -115,14 +116,21 @@ function actualizarSelectorDistritos() {
   const muniSeleccionado = selMuni.value;
   selDistrito.innerHTML = `<option value="TODOS">Todos los distritos</option>`;
 
-  const base = catalogoNacional.filter(c => {
-    if (deptoSeleccionado !== "TODOS" && c.departamento !== deptoSeleccionado) return false;
-    if (muniSeleccionado !== "TODOS" && c.municipio !== muniSeleccionado) return false;
-    return true;
+  let distritosLista = [];
+  const deptosIterar = deptoSeleccionado === "TODOS"
+    ? Object.keys(jerarquiaOficial)
+    : (jerarquiaOficial[deptoSeleccionado] ? [deptoSeleccionado] : []);
+
+  deptosIterar.forEach(dep => {
+    const munisObj = jerarquiaOficial[dep];
+    if (muniSeleccionado === "TODOS") {
+      Object.values(munisObj).forEach(dists => distritosLista.push(...dists));
+    } else if (munisObj[muniSeleccionado]) {
+      distritosLista.push(...munisObj[muniSeleccionado]);
+    }
   });
 
-  const distritosUnicos = [...new Set(base.map(c => c.distrito))].sort((a, b) => a.localeCompare(b, 'es'));
-  distritosUnicos.forEach(dist => {
+  [...new Set(distritosLista)].sort((a, b) => a.localeCompare(b, 'es')).forEach(dist => {
     const opt = document.createElement("option");
     opt.value = dist;
     opt.textContent = dist;
