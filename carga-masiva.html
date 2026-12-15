@@ -22,6 +22,65 @@
       font-size: 13px;
     }
 
+    .tabs-modo {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+      border-bottom: 2px solid #e2e8f0;
+      padding-bottom: 10px;
+    }
+
+    .btn-tab-modo {
+      padding: 9px 16px;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      color: #334155;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .btn-tab-modo.activa {
+      background: #14375E;
+      color: #fff;
+      border-color: #14375E;
+    }
+
+    .zona-archivo-excel {
+      border: 2px dashed #94a3b8;
+      background: #f8fafc;
+      border-radius: 10px;
+      padding: 20px;
+      text-align: center;
+      transition: all 0.15s ease;
+    }
+
+    .zona-archivo-excel.dragover {
+      border-color: #14375E;
+      background: #eff6ff;
+    }
+
+    .filtros-excel-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      background: #f1f5f9;
+      padding: 10px 14px;
+      border-radius: 8px;
+      margin-top: 12px;
+      font-size: 13px;
+    }
+
+    .filtros-excel-bar select {
+      padding: 7px 10px;
+      border-radius: 6px;
+      border: 1px solid #cbd5e1;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
     .grid-entrada {
       display: grid;
       grid-template-columns: 240px 1fr;
@@ -55,7 +114,7 @@
     }
 
     .campo-grupo textarea {
-      min-height: 120px;
+      min-height: 110px;
       font-family: ui-monospace, Consolas, monospace;
       resize: vertical;
     }
@@ -148,6 +207,16 @@
       gap: 8px;
       flex-wrap: wrap;
       margin-bottom: 3px;
+    }
+
+    .badge-fecha-item {
+      background: #1e293b;
+      color: #fff;
+      font-family: ui-monospace, Consolas, monospace;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 5px;
+      font-size: 12px;
     }
 
     .badge-cod {
@@ -289,8 +358,8 @@
     <div class="marca">
       <span class="eyebrow">Ministerio de Educación</span>
     </div>
-    <h1>Carga Masiva de Gestiones por Fecha</h1>
-    <p class="sub">Pega los códigos INFRA desde Excel, marca los visitados en campo si aplica y guarda todo el bloque en una sola operación.</p>
+    <h1>Carga Masiva de Gestiones</h1>
+    <p class="sub">Importa tu libro semanal de Excel (.xlsx) filtrado automáticamente a tu usuario o pega códigos por fecha.</p>
 
     <nav class="subnav">
       <a href="index.html">🔎 Buscar por código o nombre</a>
@@ -306,43 +375,75 @@
 
     <div class="barra-sesion">
       <div id="infoSesionMasiva">🔒 Verificando sesión...</div>
-      <div style="color:#64748b; font-size:12px;">Por defecto cada código se prepara como <strong>💻 Remoto</strong>.</div>
+      <div style="color:#64748b; font-size:12px;">Solo se cargarán las filas asignadas a tu usuario.</div>
     </div>
 
     <div class="panel">
-      <div class="grid-entrada">
-        <div class="campo-grupo">
-          <label for="fechaLote">1. Fecha de las gestiones:</label>
-          <input type="date" id="fechaLote">
-          <p style="font-size:11.5px; color:#64748b; margin:6px 0 0 0;">
-            Todos los centros de esta lista se guardarán con esta fecha.
+      <!-- PESTAÑAS DE MODO -->
+      <div class="tabs-modo">
+        <button type="button" class="btn-tab-modo activa" id="tabModoExcel">📊 Importar Libro Excel (.xlsx)</button>
+        <button type="button" class="btn-tab-modo" id="tabModoPegar">📋 Pegar códigos por fecha</button>
+      </div>
+
+      <!-- MODO 1: IMPORTAR LIBRO EXCEL -->
+      <div id="seccionModoExcel">
+        <div class="zona-archivo-excel" id="zonaDropExcel">
+          <p style="margin:0 0 8px 0; font-weight:700; color:#14375E; font-size:14px;">
+            📂 Selecciona o arrastra el archivo <code>Reporte de ACTIVIDADES x TÉCNICO.xlsx</code>
           </p>
+          <p style="margin:0 0 12px 0; font-size:12px; color:#64748b;">
+            El sistema leerá todas las hojas, descompondrá celdas combinadas y extraerá <strong>únicamente tus registros</strong>.
+          </p>
+          <input type="file" id="inputArchivoExcel" accept=".xlsx,.xls" style="display:none;">
+          <button type="button" class="btn-buscar" id="btnElegirExcel" style="width:auto; padding:9px 18px;">Elegir archivo Excel</button>
+          <div id="nombreArchivoCargado" style="margin-top:8px; font-size:12.5px; font-weight:700; color:#166534;"></div>
         </div>
 
-        <div class="campo-grupo">
-          <label for="textareaCodigos">2. Pega aquí los códigos desde Excel (columna vertical):</label>
-          <textarea id="textareaCodigos" placeholder="Ejemplo (puedes pegar directo desde Excel):&#10;66103&#10;86474&#10;14733&#10;10764"></textarea>
-          <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
-            <button type="button" class="btn-buscar" id="btnProcesarLista" style="width:auto; padding:8px 16px;">Procesar / Agregar a la lista</button>
-            <button type="button" class="btn-secundario" id="btnLimpiarTodo">Limpiar todo</button>
+        <div class="filtros-excel-bar" id="barraFiltrosExcel" style="display:none;">
+          <div>
+            <label for="filtroHojaExcel" style="font-weight:700; color:#14375E;">Hoja / Semana:</label>
+            <select id="filtroHojaExcel">
+              <option value="TODAS">Todas las hojas del libro</option>
+            </select>
+          </div>
+          <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-weight:600; color:#334155;">
+            <input type="checkbox" id="chkOcultarYaRegistrados" checked>
+            Ocultar los que ya están guardados en Firebase
+          </label>
+        </div>
+      </div>
+
+      <!-- MODO 2: PEGADO RÁPIDO MANUAL -->
+      <div id="seccionModoPegar" style="display:none;">
+        <div class="grid-entrada">
+          <div class="campo-grupo">
+            <label for="fechaLote">1. Fecha de las gestiones:</label>
+            <input type="date" id="fechaLote">
+          </div>
+
+          <div class="campo-grupo">
+            <label for="textareaCodigos">2. Pega aquí los códigos desde Excel (columna vertical):</label>
+            <textarea id="textareaCodigos" placeholder="Ejemplo:&#10;66103&#10;86474&#10;14733"></textarea>
+            <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
+              <button type="button" class="btn-buscar" id="btnProcesarLista" style="width:auto; padding:8px 16px;">Agregar a la lista</button>
+            </div>
           </div>
         </div>
       </div>
 
-      <!-- BARRA DE RESUMEN Y GUARDADO -->
+      <!-- LISTA RESULTANTE Y GUARDADO MASIVO -->
       <div id="panelListaMasiva" style="display:none;">
         <div class="acciones-lote">
           <div class="resumen-pills" id="resumenContadores"></div>
 
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button type="button" class="btn-secundario" id="btnTodosRemoto" title="Marcar todos como Remoto">💻 Todos Remoto</button>
+            <button type="button" class="btn-secundario" id="btnLimpiarTodo">Limpiar lista</button>
             <button type="button" class="btn-guardar-lote" id="btnGuardarLote">💾 Guardar todo el lote</button>
           </div>
         </div>
 
         <div class="progreso-box" id="boxProgreso"></div>
 
-        <!-- LISTA VERTICAL GENERADA -->
         <div class="lista-vertical-ces" id="listaVerticalCEs"></div>
       </div>
     </div>
@@ -350,12 +451,15 @@
 
   <div id="toast"></div>
 
-  <!-- Librerías de Firebase -->
+  <!-- Firebase -->
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
 
-  <!-- Lógica acoplada a FirebaseManager y MinedAPI -->
-  <script type="module" src="js/carga-masiva.js?v=1"></script>
+  <!-- SheetJS para leer libros .xlsx completos en el navegador -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+
+  <!-- Lógica acoplada -->
+  <script type="module" src="js/carga-masiva.js?v=2"></script>
 </body>
 
 </html>
