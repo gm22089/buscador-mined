@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Carga Masiva de Gestiones — MINED</title>
+  <link rel="icon" type="image/png" href="img/favicon.png">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    .barra-sesion {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 10px 14px;
+      margin-bottom: 16px;
+      font-size: 13px;
+    }
+
+    .grid-entrada {
+      display: grid;
+      grid-template-columns: 240px 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 760px) {
+      .grid-entrada {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .campo-grupo label {
+      display: block;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--azul-inst, #1b365d);
+      margin-bottom: 6px;
+    }
+
+    .campo-grupo input[type="date"],
+    .campo-grupo textarea {
+      width: 100%;
+      padding: 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 13.5px;
+      font-family: inherit;
+      box-sizing: border-box;
+    }
+
+    .campo-grupo textarea {
+      min-height: 120px;
+      font-family: ui-monospace, Consolas, monospace;
+      resize: vertical;
+    }
+
+    .acciones-lote {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      margin: 16px 0 12px 0;
+      padding-top: 14px;
+      border-top: 1px solid #e2e8f0;
+    }
+
+    .resumen-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+
+    .pill-contador {
+      padding: 5px 10px;
+      border-radius: 20px;
+      background: #f1f5f9;
+      color: #334155;
+    }
+
+    .pill-contador.remoto {
+      background: #ede9fe;
+      color: #5b21b6;
+    }
+
+    .pill-contador.visitado {
+      background: #dcfce7;
+      color: #166534;
+    }
+
+    .pill-contador.alerta {
+      background: #fef3c7;
+      color: #92400e;
+    }
+
+    .lista-vertical-ces {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .fila-ce-masiva {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 14px;
+      background: #fff;
+      border: 1px solid #cbd5e1;
+      border-left: 5px solid #7c3aed;
+      border-radius: 9px;
+      transition: all 0.15s ease;
+    }
+
+    .fila-ce-masiva.es-visitado {
+      border-left-color: #2e7d32;
+      background: #f0fdf4;
+    }
+
+    .fila-ce-masiva.no-encontrado {
+      border-left-color: #dc2626;
+      background: #fef2f2;
+    }
+
+    .fila-ce-masiva.guardado-ok {
+      border-left-color: #0284c7;
+      background: #f0f9ff;
+      opacity: 0.85;
+    }
+
+    .info-ce-item {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .info-ce-top {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 3px;
+    }
+
+    .badge-cod {
+      background: #eaf0f6;
+      color: #14375E;
+      font-family: ui-monospace, Consolas, monospace;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 5px;
+      font-size: 13px;
+      border: 1px solid #c9d6e3;
+    }
+
+    .nombre-ce-txt {
+      font-weight: 700;
+      font-size: 13.5px;
+      color: #0f172a;
+    }
+
+    .sub-ce-txt {
+      font-size: 12px;
+      color: #64748b;
+    }
+
+    .tag-estado-previo {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 10px;
+      background: #fef3c7;
+      color: #92400e;
+    }
+
+    .tag-resultado-guardado {
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 10px;
+    }
+
+    .controles-tipo {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .btn-tipo {
+      padding: 7px 12px;
+      border-radius: 7px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      color: #475569;
+      transition: all 0.15s ease;
+    }
+
+    .btn-tipo.activo-remoto {
+      background: #7c3aed;
+      color: #fff;
+      border-color: #6d28d9;
+      box-shadow: 0 2px 6px rgba(124, 58, 237, 0.25);
+    }
+
+    .btn-tipo.activo-visitado {
+      background: #2e7d32;
+      color: #fff;
+      border-color: #1b5e20;
+      box-shadow: 0 2px 6px rgba(46, 125, 50, 0.25);
+    }
+
+    .btn-quitar {
+      background: #fee2e2;
+      color: #991b1b;
+      border: 1px solid #fecaca;
+      border-radius: 7px;
+      padding: 7px 9px;
+      font-weight: 700;
+      cursor: pointer;
+      font-size: 12px;
+    }
+
+    .btn-guardar-lote {
+      background: #14375E;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 11px 20px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-guardar-lote:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-secundario {
+      padding: 9px 14px;
+      border: 1px solid #cbd5e1;
+      background: #f1f5f9;
+      color: #334155;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 13px;
+    }
+
+    .progreso-box {
+      display: none;
+      margin-top: 12px;
+      padding: 12px 14px;
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-radius: 8px;
+      font-size: 13px;
+      color: #1e3a8a;
+      font-weight: 600;
+    }
+
+    @media (max-width: 600px) {
+      .fila-ce-masiva {
+        flex-direction: column;
+        align-items: stretch;
+      }
+      .controles-tipo {
+        justify-content: flex-end;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <header class="top">
+    <div class="marca">
+      <span class="eyebrow">Ministerio de Educación</span>
+    </div>
+    <h1>Carga Masiva de Gestiones por Fecha</h1>
+    <p class="sub">Pega los códigos INFRA desde Excel, marca los visitados en campo si aplica y guarda todo el bloque en una sola operación.</p>
+
+    <nav class="subnav">
+      <a href="index.html">🔎 Buscar por código o nombre</a>
+      <a href="coordenadas.html">📍 Buscar por zona (Muni/Dist)</a>
+      <a href="mapa.html">🗺️ Mapa Interactivo</a>
+      <a href="estadisticas.html">📊 Estadísticas</a>
+      <a href="carga-masiva.html" class="activa">📥 Carga Masiva</a>
+    </nav>
+  </header>
+
+  <main>
+    <div id="estadoDiccionario">⏳ Sincronizando catálogo del MINED y estados de Firebase...</div>
+
+    <div class="barra-sesion">
+      <div id="infoSesionMasiva">🔒 Verificando sesión...</div>
+      <div style="color:#64748b; font-size:12px;">Por defecto cada código se prepara como <strong>💻 Remoto</strong>.</div>
+    </div>
+
+    <div class="panel">
+      <div class="grid-entrada">
+        <div class="campo-grupo">
+          <label for="fechaLote">1. Fecha de las gestiones:</label>
+          <input type="date" id="fechaLote">
+          <p style="font-size:11.5px; color:#64748b; margin:6px 0 0 0;">
+            Todos los centros de esta lista se guardarán con esta fecha.
+          </p>
+        </div>
+
+        <div class="campo-grupo">
+          <label for="textareaCodigos">2. Pega aquí los códigos desde Excel (columna vertical):</label>
+          <textarea id="textareaCodigos" placeholder="Ejemplo (puedes pegar directo desde Excel):&#10;66103&#10;86474&#10;14733&#10;10764"></textarea>
+          <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
+            <button type="button" class="btn-buscar" id="btnProcesarLista" style="width:auto; padding:8px 16px;">Procesar / Agregar a la lista</button>
+            <button type="button" class="btn-secundario" id="btnLimpiarTodo">Limpiar todo</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- BARRA DE RESUMEN Y GUARDADO -->
+      <div id="panelListaMasiva" style="display:none;">
+        <div class="acciones-lote">
+          <div class="resumen-pills" id="resumenContadores"></div>
+
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn-secundario" id="btnTodosRemoto" title="Marcar todos como Remoto">💻 Todos Remoto</button>
+            <button type="button" class="btn-guardar-lote" id="btnGuardarLote">💾 Guardar todo el lote</button>
+          </div>
+        </div>
+
+        <div class="progreso-box" id="boxProgreso"></div>
+
+        <!-- LISTA VERTICAL GENERADA -->
+        <div class="lista-vertical-ces" id="listaVerticalCEs"></div>
+      </div>
+    </div>
+  </main>
+
+  <div id="toast"></div>
+
+  <!-- Librerías de Firebase -->
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+
+  <!-- Lógica acoplada a FirebaseManager y MinedAPI -->
+  <script type="module" src="js/carga-masiva.js?v=1"></script>
+</body>
+
+</html>
