@@ -19,6 +19,23 @@ const selDepto = document.getElementById("filtroDepto");
 const selMuni = document.getElementById("filtroMuni");
 const selDistrito = document.getElementById("filtroDistrito");
 
+// ==========================================
+// REGLAS DE COBERTURA PRESENCIAL Y REMOTA
+// ==========================================
+function esCuentaVisitado(r) {
+  // Visitados + Intervenidos con equipo desmontado
+  return r.accion === "visitado" || (r.accion === "intervenido" && r.desmontado);
+}
+
+function esCuentaRemoto(r) {
+  // Remotos + Intervenidos sin desmontar + Cerrados
+  return (
+    r.accion === "remoto" ||
+    (r.accion === "intervenido" && !r.desmontado) ||
+    r.accion === "cerrado"
+  );
+}
+
 async function iniciarEstadisticas() {
   try {
     const [estadosDict, catalogo] = await Promise.all([
@@ -31,14 +48,13 @@ async function iniciarEstadisticas() {
       mapaPorCodigo[ce.codigo] = ce;
     });
 
-    // Extraer cada evento del historial (visitas múltiples, remotos, intervenidos, desmontados, cerrados)
     eventosBD = [];
     Object.keys(estadosDict).forEach(codigo => {
       const info = db.getEstado(codigo);
-      const ce = mapaPorCodigo[codigo]; if (!ce) return;
+      const ce = mapaPorCodigo[codigo];
+      if (!ce) return;
 
       info.historial.forEach(item => {
-        // Omitir eventos internos de reinicio a "Sin Visitar"
         if (!item.accion || item.accion === "reiniciado" || item.accion === "normal") return;
 
         eventosBD.push({
@@ -182,23 +198,30 @@ function aplicarFiltros() {
 function renderKPIs(catalogoBase, filtrados) {
   const totalCE = catalogoBase.length;
 
-  const eventosVisita = filtrados.filter(r => r.accion === "visitado");
-  const cesUnicosVisitados = new Set(eventosVisita.map(r => r.codigo)).size;
-  const porcentaje = totalCE > 0 ? ((cesUnicosVisitados / totalCE) * 100).toFixed(2) : "0.00";
+  // 1. Cobertura Visitados (Visitado + Intervenido desmontado)
+  const eventosVisitaCob = filtrados.filter(esCuentaVisitado);
+  const cesUnicosVisitados = new Set(eventosVisitaCob.map(r => r.codigo)).size;
+  const pctVisitados = totalCE > 0 ? ((cesUnicosVisitados / totalCE) * 100).toFixed(2) : "0.00";
 
-  const eventosRemoto = filtrados.filter(r => r.accion === "remoto");
-  const cesUnicosRemoto = new Set(eventosRemoto.map(r => r.codigo)).size;
+  // 2. Cobertura Remota (Remoto + Intervenido no desmontado + Cerrado)
+  const eventosRemotoCob = filtrados.filter(esCuentaRemoto);
+  const cesUnicosRemoto = new Set(eventosRemotoCob.map(r => r.codigo)).size;
+  const pctRemotos = totalCE > 0 ? ((cesUnicosRemoto / totalCE) * 100).toFixed(2) : "0.00";
 
+  // 3. Desglose literal de Intervenidos / Desmontados / Cerrados
   const intervenidos = filtrados.filter(r => r.accion === "intervenido").length;
   const desmontados = filtrados.filter(r => r.desmontado).length;
   const cerrados = filtrados.filter(r => r.accion === "cerrado").length;
 
   document.getElementById("kpiTotal").textContent = totalCE.toLocaleString();
-  document.getElementById("kpiVisitados").textContent = cesUnicosVisitados.toLocaleString();
-  document.getElementById("kpiVisitadosDetalle").textContent = `${porcentaje}% cobertura · ${eventosVisita.length} visitas en total`;
 
-  document.getElementById("kpiRemotos").textContent = eventosRemoto.length.toLocaleString();
-  document.getElementById("kpiRemotosDetalle").textContent = `En ${cesUnicosRemoto} centros educativos`;
+  document.getElementById("kpiVisitados").textContent = cesUnicosVisitados.toLocaleString();
+  document.getElementById("kpiVisitadosDetalle").textContent =
+    `${pctVisitados}% cobertura · ${eventosVisitaCob.length} gestiones (incl. desmontados)`;
+
+  document.getElementById("kpiRemotos").textContent = cesUnicosRemoto.toLocaleString();
+  document.getElementById("kpiRemotosDetalle").textContent =
+    `${pctRemotos}% cobertura · ${eventosRemotoCob.length} gestiones (incl. interv. sin desmontar y cerrados)`;
 
   document.getElementById("kpiOtros").textContent = intervenidos.toLocaleString();
   document.getElementById("kpiOtrosDetalle").textContent = `${desmontados} desmontados · ${cerrados} cerrados`;
@@ -254,39 +277,49 @@ function renderTablaUsuarios(filtrados) {
   `).join("");
 }
 
+function renderCeldaCobertura(cant, total, esRemoto = false) {
+  const pct = total > 0 ? ((cant / total) * 100).toFixed(1) : "0.0";
+  const claseBarra = esRemoto ? "barra-progreso-fill remoto" : "barra-progreso-fill";
+  return `
+    <td>
+      <div style="display:flex; justify-content:space-between; font-size:12px;">
+        <strong>${pct}%</strong>
+        <span style="color:#64748b;">${cant}/${total}</span>
+      </div>
+      <div class="barra-progreso"><div class="${claseBarra}" style="width:${Math.min(pct, 100)}%"></div></div>
+    </td>
+  `;
+}
+
 function renderTablaDepartamentos(catalogoBase, filtrados) {
   const tbody = document.getElementById("tbodyDeptos");
   const stats = {};
 
   catalogoBase.forEach(c => {
     if (!stats[c.departamento]) {
-      stats[c.departamento] = { nombre: c.departamento, total: 0, visitadosSet: new Set() };
+      stats[c.departamento] = { nombre: c.departamento, total: 0, visitadosSet: new Set(), remotosSet: new Set() };
     }
     stats[c.departamento].total++;
   });
 
   filtrados.forEach(r => {
-    if (r.accion === "visitado" && stats[r.departamento]) {
-      stats[r.departamento].visitadosSet.add(r.codigo);
-    }
+    const item = stats[r.departamento];
+    if (!item) return;
+    if (esCuentaVisitado(r)) item.visitadosSet.add(r.codigo);
+    if (esCuentaRemoto(r)) item.remotosSet.add(r.codigo);
   });
 
-  const lista = Object.values(stats).sort((a, b) => (b.visitadosSet.size / b.total) - (a.visitadosSet.size / a.total));
+  const lista = Object.values(stats).sort((a, b) =>
+    ((b.visitadosSet.size + b.remotosSet.size) / b.total) - ((a.visitadosSet.size + a.remotosSet.size) / a.total)
+  );
 
-  tbody.innerHTML = lista.map(d => {
-    const cant = d.visitadosSet.size;
-    const pct = d.total > 0 ? ((cant / d.total) * 100).toFixed(1) : 0;
-    return `
-      <tr>
-        <td><strong>${escaparHTML(d.nombre)}</strong></td>
-        <td>${cant} / ${d.total}</td>
-        <td>
-          <strong>${pct}%</strong>
-          <div class="barra-progreso"><div class="barra-progreso-fill" style="width:${Math.min(pct, 100)}%"></div></div>
-        </td>
-      </tr>
-    `;
-  }).join("");
+  tbody.innerHTML = lista.map(d => `
+    <tr>
+      <td><strong>${escaparHTML(d.nombre)}</strong></td>
+      ${renderCeldaCobertura(d.visitadosSet.size, d.total, false)}
+      ${renderCeldaCobertura(d.remotosSet.size, d.total, true)}
+    </tr>
+  `).join("");
 }
 
 function renderTablaMunicipios(catalogoBase, filtrados) {
@@ -296,34 +329,30 @@ function renderTablaMunicipios(catalogoBase, filtrados) {
   catalogoBase.forEach(c => {
     const key = `${c.departamento}|${c.municipio}`;
     if (!stats[key]) {
-      stats[key] = { municipio: c.municipio, depto: c.departamento, total: 0, visitadosSet: new Set() };
+      stats[key] = { municipio: c.municipio, depto: c.departamento, total: 0, visitadosSet: new Set(), remotosSet: new Set() };
     }
     stats[key].total++;
   });
 
   filtrados.forEach(r => {
     const key = `${r.departamento}|${r.municipio}`;
-    if (r.accion === "visitado" && stats[key]) {
-      stats[key].visitadosSet.add(r.codigo);
-    }
+    const item = stats[key];
+    if (!item) return;
+    if (esCuentaVisitado(r)) item.visitadosSet.add(r.codigo);
+    if (esCuentaRemoto(r)) item.remotosSet.add(r.codigo);
   });
 
-  const lista = Object.values(stats).sort((a, b) => (b.visitadosSet.size / b.total) - (a.visitadosSet.size / a.total));
+  const lista = Object.values(stats).sort((a, b) =>
+    ((b.visitadosSet.size + b.remotosSet.size) / b.total) - ((a.visitadosSet.size + a.remotosSet.size) / a.total)
+  );
 
-  tbody.innerHTML = lista.map(m => {
-    const cant = m.visitadosSet.size;
-    const pct = m.total > 0 ? ((cant / m.total) * 100).toFixed(1) : 0;
-    return `
-      <tr>
-        <td><strong>${escaparHTML(m.municipio)}</strong> <span style="font-size:11px; color:#64748b;">(${escaparHTML(m.depto)})</span></td>
-        <td>${cant} / ${m.total}</td>
-        <td>
-          <strong>${pct}%</strong>
-          <div class="barra-progreso"><div class="barra-progreso-fill" style="width:${Math.min(pct, 100)}%"></div></div>
-        </td>
-      </tr>
-    `;
-  }).join("");
+  tbody.innerHTML = lista.map(m => `
+    <tr>
+      <td><strong>${escaparHTML(m.municipio)}</strong> <span style="font-size:11px; color:#64748b;">(${escaparHTML(m.depto)})</span></td>
+      ${renderCeldaCobertura(m.visitadosSet.size, m.total, false)}
+      ${renderCeldaCobertura(m.remotosSet.size, m.total, true)}
+    </tr>
+  `).join("");
 }
 
 function renderTablaDistritos(catalogoBase, filtrados) {
@@ -333,34 +362,30 @@ function renderTablaDistritos(catalogoBase, filtrados) {
   catalogoBase.forEach(c => {
     const key = `${c.departamento}|${c.municipio}|${c.distrito}`;
     if (!stats[key]) {
-      stats[key] = { distrito: c.distrito, municipio: c.municipio, depto: c.departamento, total: 0, visitadosSet: new Set() };
+      stats[key] = { distrito: c.distrito, municipio: c.municipio, depto: c.departamento, total: 0, visitadosSet: new Set(), remotosSet: new Set() };
     }
     stats[key].total++;
   });
 
   filtrados.forEach(r => {
     const key = `${r.departamento}|${r.municipio}|${r.distrito}`;
-    if (r.accion === "visitado" && stats[key]) {
-      stats[key].visitadosSet.add(r.codigo);
-    }
+    const item = stats[key];
+    if (!item) return;
+    if (esCuentaVisitado(r)) item.visitadosSet.add(r.codigo);
+    if (esCuentaRemoto(r)) item.remotosSet.add(r.codigo);
   });
 
-  const lista = Object.values(stats).sort((a, b) => (b.visitadosSet.size / b.total) - (a.visitadosSet.size / a.total));
+  const lista = Object.values(stats).sort((a, b) =>
+    ((b.visitadosSet.size + b.remotosSet.size) / b.total) - ((a.visitadosSet.size + a.remotosSet.size) / a.total)
+  );
 
-  tbody.innerHTML = lista.map(dist => {
-    const cant = dist.visitadosSet.size;
-    const pct = dist.total > 0 ? ((cant / dist.total) * 100).toFixed(1) : 0;
-    return `
-      <tr>
-        <td><strong>${escaparHTML(dist.distrito)}</strong> <span style="font-size:11px; color:#64748b;">(${escaparHTML(dist.municipio)})</span></td>
-        <td>${cant} / ${dist.total}</td>
-        <td>
-          <strong>${pct}%</strong>
-          <div class="barra-progreso"><div class="barra-progreso-fill" style="width:${Math.min(pct, 100)}%"></div></div>
-        </td>
-      </tr>
-    `;
-  }).join("");
+  tbody.innerHTML = lista.map(dist => `
+    <tr>
+      <td><strong>${escaparHTML(dist.distrito)}</strong> <span style="font-size:11px; color:#64748b;">(${escaparHTML(dist.municipio)})</span></td>
+      ${renderCeldaCobertura(dist.visitadosSet.size, dist.total, false)}
+      ${renderCeldaCobertura(dist.remotosSet.size, dist.total, true)}
+    </tr>
+  `).join("");
 }
 
 function formatearPillGestion(r) {

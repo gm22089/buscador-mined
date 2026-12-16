@@ -97,7 +97,7 @@
 
     .paneles-estadisticas {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
       gap: 18px;
       margin-bottom: 20px;
     }
@@ -152,6 +152,10 @@
       transition: width 0.3s ease;
     }
 
+    .barra-progreso-fill.remoto {
+      background: #7c3aed;
+    }
+
     .pill-estado {
       padding: 2px 7px;
       border-radius: 12px;
@@ -201,8 +205,7 @@
       <span class="eyebrow">Ministerio de Educación</span>
     </div>
     <h1>Panel de Estadísticas y Seguimiento</h1>
-    <p class="sub">Consulta visitas presenciales, gestiones remotas, intervenciones, equipos desmontados y avance
-      territorial.</p>
+    <p class="sub">Consulta visitas presenciales, cobertura remota, intervenciones, equipos desmontados y avance territorial.</p>
 
     <nav class="subnav">
       <a href="index.html">🔎 Buscar por código o nombre</a>
@@ -277,14 +280,14 @@
         <div class="kpi-detalle">Escuelas en la zona filtrada</div>
       </div>
       <div class="kpi-card verde">
-        <div class="kpi-titulo">CEs Visitados (Cobertura)</div>
+        <div class="kpi-titulo">Cobertura Visitados</div>
         <div class="kpi-numero" id="kpiVisitados">0</div>
-        <div class="kpi-detalle" id="kpiVisitadosDetalle">0% cobertura · 0 visitas totales</div>
+        <div class="kpi-detalle" id="kpiVisitadosDetalle">0% cobertura · incluye desmontados</div>
       </div>
       <div class="kpi-card morado">
-        <div class="kpi-titulo">Trabajos Remotos</div>
+        <div class="kpi-titulo">Cobertura Remota</div>
         <div class="kpi-numero" id="kpiRemotos">0</div>
-        <div class="kpi-detalle" id="kpiRemotosDetalle">En 0 centros educativos</div>
+        <div class="kpi-detalle" id="kpiRemotosDetalle">0% cobertura · incluye interv. sin desmontar y cerrados</div>
       </div>
       <div class="kpi-card naranja">
         <div class="kpi-titulo">Intervenidos / Desmontados</div>
@@ -298,8 +301,7 @@
       <!-- PANEL POR USUARIO -->
       <div class="panel" style="grid-column: 1 / -1;">
         <h2>👤 Actividad Detallada por Usuario / Técnico</h2>
-        <p class="desc">Contabiliza cada visita presencial, soporte remoto, intervención, equipo desmontado y cierre
-          registrado por cada técnico.</p>
+        <p class="desc">Contabiliza cada visita presencial, soporte remoto, intervención, equipo desmontado y cierre registrado por cada técnico.</p>
         <div class="tabla-wrapper">
           <table class="tabla-datos">
             <thead>
@@ -322,14 +324,14 @@
       <!-- PANEL POR DEPARTAMENTO -->
       <div class="panel">
         <h2>🏛️ Cobertura por Departamento</h2>
-        <p class="desc">Porcentaje de escuelas únicas visitadas respecto al total departamental.</p>
+        <p class="desc">Porcentaje de escuelas únicas visitadas (incl. desmontadas) y con cobertura remota (incl. intervenidas sin desmontar y cerradas).</p>
         <div class="tabla-wrapper">
           <table class="tabla-datos">
             <thead>
               <tr>
                 <th>Departamento</th>
-                <th>Visit. / Total</th>
-                <th style="width: 110px;">% Avance</th>
+                <th style="width: 120px;">% Visitados</th>
+                <th style="width: 120px;">% Remotos</th>
               </tr>
             </thead>
             <tbody id="tbodyDeptos"></tbody>
@@ -340,14 +342,14 @@
       <!-- PANEL POR MUNICIPIO -->
       <div class="panel">
         <h2>🏙️ Cobertura por Municipio</h2>
-        <p class="desc">Desglose municipal ordenado por porcentaje de cumplimiento.</p>
+        <p class="desc">Desglose municipal de cobertura presencial y remota.</p>
         <div class="tabla-wrapper">
           <table class="tabla-datos">
             <thead>
               <tr>
                 <th>Municipio</th>
-                <th>Visit. / Total</th>
-                <th style="width: 110px;">% Avance</th>
+                <th style="width: 120px;">% Visitados</th>
+                <th style="width: 120px;">% Remotos</th>
               </tr>
             </thead>
             <tbody id="tbodyMunicipios"></tbody>
@@ -358,14 +360,14 @@
       <!-- PANEL POR DISTRITO -->
       <div class="panel">
         <h2>📍 Cobertura por Distrito</h2>
-        <p class="desc">Desglose distrital ordenado por porcentaje de cumplimiento.</p>
+        <p class="desc">Desglose distrital de cobertura presencial y remota.</p>
         <div class="tabla-wrapper">
           <table class="tabla-datos">
             <thead>
               <tr>
                 <th>Distrito (Municipio)</th>
-                <th>Visit. / Total</th>
-                <th style="width: 110px;">% Avance</th>
+                <th style="width: 120px;">% Visitados</th>
+                <th style="width: 120px;">% Remotos</th>
               </tr>
             </thead>
             <tbody id="tbodyDistritos"></tbody>
@@ -379,11 +381,9 @@
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
         <div>
           <h2 style="margin:0;">📋 Bitácora Detallada de Gestiones (<span id="totalDetalle">0</span>)</h2>
-          <p class="desc" style="margin:4px 0 0 0;">Muestra cada visita, soporte remoto o intervención por fecha y
-            técnico.</p>
+          <p class="desc" style="margin:4px 0 0 0;">Muestra cada visita, soporte remoto o intervención por fecha y técnico.</p>
         </div>
-        <button class="btn-super-fetch" id="btnExportarCSV" style="width:auto; margin:0;">📥 Exportar a Excel
-          (CSV)</button>
+        <button class="btn-super-fetch" id="btnExportarCSV" style="width:auto; margin:0;">📥 Exportar a Excel (CSV)</button>
       </div>
 
       <div class="tabla-wrapper" style="max-height: 450px;">
@@ -412,7 +412,7 @@
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
 
   <!-- Lógica modular del panel -->
-  <script type="module" src="js/estadisticas.js?v=2"></script>
+  <script type="module" src="js/estadisticas.js?v=3"></script>
 </body>
 
 </html>
