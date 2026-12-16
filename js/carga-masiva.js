@@ -80,64 +80,63 @@ function normalizarClave(txt) {
 function coincideConMiUsuario(celdaTecnicoRaw, miUsuarioOficial) {
   const textoCelda = normalizarClave(celdaTecnicoRaw);
   const textoCompacto = textoCelda.replace(/\s+/g, "");
-  let miUsuario = normalizarClave(miUsuarioOficial);
+  const miUsuario = normalizarClave(miUsuarioOficial);
   if (!textoCelda || !miUsuario) return false;
 
-  // Si la sesión activa es USUARIO AD, equivale automáticamente a EDWIN GONZALEZ
-  if (miUsuario === "USUARIO AD" || miUsuario === "USER") {
-    miUsuario = "EDWIN GONZALEZ";
+  // 1. USUARIO AD / USER -> Edwin González
+  if (miUsuario === "USUARIO AD" || miUsuario === "USER" || miUsuario.includes("EDWIN")) {
+    return (
+      textoCelda.includes("EDWIN") ||
+      textoCompacto.includes("EDWINGONZALEZ")
+    );
   }
 
-  // Omitir explícitamente a Roberto Carlo si el usuario activo no es Roberto
-  if (!miUsuario.includes("ROBERTO")) {
-    const sinRoberto = textoCelda
-      .replace(/ROBERTO\s+CARLO[S]?\s+LOPEZ(\s+PEREZ)?/g, "")
-      .replace(/ROBERTO\s+LOPEZ/g, "")
-      .trim();
-    if (!sinRoberto) return false;
+  // 2. ANGEL -> José Ángel Alfaro Rubio (incluye errores como "RUNIO" o solo "ANGEL ALFARO")
+  if (miUsuario === "ANGEL" || miUsuario.includes("ALFARO")) {
+    return (
+      textoCelda.includes("ANGEL ALFARO") ||
+      textoCelda.includes("JOSE ANGEL") ||
+      textoCompacto.includes("ANGELALFARO")
+    );
   }
 
-  // Coincidencia directa o sin espacios (ej. "EDWINGONZALEZ")
-  const miCompacto = miUsuario.replace(/\s+/g, "");
-  if (textoCelda.includes(miUsuario) || textoCompacto.includes(miCompacto)) return true;
-
-  // Alias reales detectados en las hojas del Excel por cada técnico:
-  // 1. Edwin González
-  if (miUsuario.includes("EDWIN") && (textoCelda.includes("EDWIN") || textoCompacto.includes("EDWINGONZALEZ"))) {
-    return true;
-  }
-  // 2. Steven David Hernández Guerrero (en Excel aparece como "DAVID HERNANDEZ" o "STEVEN...")
-  if ((miUsuario.includes("DAVID") || miUsuario.includes("STEVEN") || miUsuario.includes("HERNANDEZ")) &&
-      (textoCelda.includes("DAVID HERNANDEZ") || textoCelda.includes("STEVEN"))) {
-    return true;
-  }
-  // 3. José Ángel Alfaro Rubio (en Excel aparece como "ANGEL ALFARO" o "JOSE ANGEL ALFARO RUNIO")
-  if ((miUsuario.includes("ANGEL") || miUsuario.includes("JOSE") || miUsuario.includes("ALFARO")) &&
-      (textoCelda.includes("ANGEL ALFARO") || textoCelda.includes("JOSE ANGEL"))) {
-    return true;
-  }
-  // 4. Oseas Javier Peñate Rosa (en Excel aparece como "OSEAS PEÑATE" o "OSEAS JAVIER...")
-  if (miUsuario.includes("OSEAS") && textoCelda.includes("OSEAS")) {
-    return true;
-  }
-  // 5. Wilfredo Salvador López Pérez (en Excel aparece como "WILFREDO LOPEZ" o "WILFREDO SALVADOR...")
-  if (miUsuario.includes("WILFREDO") && textoCelda.includes("WILFREDO")) {
-    return true;
+  // 3. DAVID -> Steven David Hernández Guerrero (incluye "DAVID HERNANDEZ", "STEVEN", "GUERREO")
+  if (miUsuario === "DAVID" || miUsuario.includes("STEVEN") || miUsuario.includes("HERNANDEZ")) {
+    return (
+      textoCelda.includes("DAVID HERNANDEZ") ||
+      textoCelda.includes("STEVEN") ||
+      textoCompacto.includes("DAVIDHERNANDEZ")
+    );
   }
 
-  // Respaldo genérico: primer nombre + apellido principal
-  const tokensUsuario = miUsuario.split(" ").filter(t => t.length >= 3);
-  if (tokensUsuario.length >= 2) {
-    const primerNombre = tokensUsuario[0];
-    const apellidoPrincipal = tokensUsuario[tokensUsuario.length - 1];
-    if (textoCelda.includes(primerNombre) && textoCelda.includes(apellidoPrincipal)) {
-      return true;
-    }
-  } else if (tokensUsuario.length === 1) {
-    return textoCelda.includes(tokensUsuario[0]);
+  // 4. OSEAS -> Oseas Javier Peñate Rosa
+  if (miUsuario === "OSEAS" || miUsuario.includes("PENATE")) {
+    return (
+      textoCelda.includes("OSEAS") ||
+      textoCompacto.includes("OSEAS")
+    );
   }
 
-  return false;
+  // 5. ROGER -> Roger Reinosa (incluye variantes como "REYNOSA")
+  if (miUsuario === "ROGER" || miUsuario.includes("REINOSA") || miUsuario.includes("REYNOSA")) {
+    return (
+      textoCelda.includes("ROGER") ||
+      textoCelda.includes("REINOSA") ||
+      textoCelda.includes("REYNOSA")
+    );
+  }
+
+  // 6. WILLFREDO / WILFREDO -> Wilfredo Salvador López Pérez (con 1 o 2 "L")
+  if (miUsuario.includes("WILFREDO") || miUsuario.includes("WILLFREDO")) {
+    return (
+      textoCelda.includes("WILFREDO") ||
+      textoCelda.includes("WILLFREDO") ||
+      textoCompacto.includes("WILFREDOLOPEZ")
+    );
+  }
+
+  // Respaldo genérico por si en el futuro agregan otro técnico
+  return textoCelda.includes(miUsuario);
 }
 
 // ==========================================
