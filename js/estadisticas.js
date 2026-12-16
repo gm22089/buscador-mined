@@ -41,6 +41,43 @@ function esCuentaRemoto(r) {
   );
 }
 
+// ==========================================
+// FILTRO ESTRICTO: SOLO CENTROS EDUCATIVOS
+// Excluye CBI, bodegas, sedes y departamentales
+// ==========================================
+function esCentroEducativoValido(ce) {
+  if (!ce || !ce.codigo) return false;
+  const codigo = String(ce.codigo).trim();
+
+  // 1. Los códigos INFRA de centros educativos son solo numéricos (4 a 6 dígitos).
+  // Descarta códigos administrativos como BOD_DDE02, BOD_SA_CSL, etc.
+  if (!/^\d{4,6}$/.test(codigo)) return false;
+
+  // 2. Normalizar nombre para detectar CBI, sedes, bodegas y oficinas
+  const nombreNorm = (ce.nombre || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase()
+    .trim();
+
+  if (!nombreNorm) return false;
+
+  const patronesExcluidos = [
+    /^CBI\b/,                          // Empieza con CBI (ej. "CBI COLON")
+    /\bC\.?\s*B\.?\s*I\.?\b/,          // C.B.I. o CBI como palabra suelta
+    /\bCENTRO DE BIENESTAR INFANTIL\b/,
+    /\bBODEGA\b/,
+    /\bDIRECCION DEPARTAMENTAL\b/,
+    /\bDDE\b/,
+    /\bSEDE\b/,
+    /\bOFICINA\b/,
+    /\bMINEDUCYT\b/,
+    /\bMINED\b/
+  ];
+
+  return !patronesExcluidos.some(rx => rx.test(nombreNorm));
+}
+
 function reconstruirEventosDesdeBD() {
   eventosBD = [];
   Object.keys(estadosDict || {}).forEach(codigo => {
@@ -77,8 +114,11 @@ async function iniciarEstadisticas() {
     ]);
 
     estadosDict = dictCargado || {};
-    catalogoNacional = catalogo;
-    catalogo.forEach(ce => {
+
+    // Filtrar estrictamente centros educativos (fuera CBI, bodegas, sedes, departamentales)
+    catalogoNacional = catalogo.filter(esCentroEducativoValido);
+    mapaPorCodigo = {};
+    catalogoNacional.forEach(ce => {
       mapaPorCodigo[ce.codigo] = ce;
     });
 
@@ -86,7 +126,7 @@ async function iniciarEstadisticas() {
     poblarFiltros();
     aplicarFiltros();
 
-    estadoBanner.innerHTML = `<span class="estado-ok">✅ Datos sincronizados (${catalogoNacional.length} centros en catálogo nacional · ${eventosBD.length} gestiones registradas).</span>`;
+    estadoBanner.innerHTML = `<span class="estado-ok">✅ Datos sincronizados (${catalogoNacional.length} centros educativos reales · ${eventosBD.length} gestiones registradas).</span>`;
   } catch (error) {
     console.error("Error al iniciar estadísticas:", error);
     estadoBanner.innerHTML = `<span class="error">❌ Error al cargar estadísticas: ${error.message}</span>`;
