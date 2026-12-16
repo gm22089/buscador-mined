@@ -6,8 +6,10 @@ const api = new MinedAPI();
 
 let catalogoNacional = [];
 let mapaPorCodigo = {};
+let estadosDict = {}; // Diccionario devuelto por db.cargarEstadosIniciales()
 let eventosBD = [];
 let eventosFiltrados = [];
+let seleccionadosSet = new Set();
 
 // Referencias DOM
 const estadoBanner = document.getElementById("estadoDiccionario");
@@ -19,16 +21,19 @@ const selDepto = document.getElementById("filtroDepto");
 const selMuni = document.getElementById("filtroMuni");
 const selDistrito = document.getElementById("filtroDistrito");
 
+const barraEdicionLote = document.getElementById("barraEdicionLote");
+const contadorSeleccionados = document.getElementById("contadorSeleccionados");
+const chkSeleccionarTodos = document.getElementById("chkSeleccionarTodos");
+const progresoEdicionLote = document.getElementById("progresoEdicionLote");
+
 // ==========================================
 // REGLAS DE COBERTURA PRESENCIAL Y REMOTA
 // ==========================================
 function esCuentaVisitado(r) {
-  // Visitados + Intervenidos con equipo desmontado
   return r.accion === "visitado" || (r.accion === "intervenido" && r.desmontado);
 }
 
 function esCuentaRemoto(r) {
-  // Remotos + Intervenidos sin desmontar + Cerrados
   return (
     r.accion === "remoto" ||
     (r.accion === "intervenido" && !r.desmontado) ||
@@ -36,42 +41,48 @@ function esCuentaRemoto(r) {
   );
 }
 
+function reconstruirEventosDesdeBD() {
+  eventosBD = [];
+  Object.keys(estadosDict || {}).forEach(codigo => {
+    const info = db.getEstado(codigo);
+    const ce = mapaPorCodigo[codigo];
+    if (!ce) return;
+
+    info.historial.forEach((item, idx) => {
+      if (!item.accion || item.accion === "reiniciado" || item.accion === "normal") return;
+
+      eventosBD.push({
+        uid: `${codigo}__${idx}`,
+        codigo,
+        historialIndex: idx,
+        nombre: ce.nombre,
+        departamento: ce.departamento,
+        municipio: ce.municipio,
+        distrito: ce.distrito,
+        accion: item.accion,
+        desmontado: Boolean(item.desmontado),
+        fecha: item.fecha || "",
+        usuario: (item.usuario || "Sin usuario").trim(),
+        registradoEn: item.registradoEn || ""
+      });
+    });
+  });
+}
+
 async function iniciarEstadisticas() {
   try {
-    const [estadosDict, catalogo] = await Promise.all([
+    const [dictCargado, catalogo] = await Promise.all([
       db.cargarEstadosIniciales(),
       api.obtenerCatalogoCompleto()
     ]);
 
+    estadosDict = dictCargado || {};
     catalogoNacional = catalogo;
     catalogo.forEach(ce => {
       mapaPorCodigo[ce.codigo] = ce;
     });
 
-    eventosBD = [];
-    Object.keys(estadosDict).forEach(codigo => {
-      const info = db.getEstado(codigo);
-      const ce = mapaPorCodigo[codigo];
-      if (!ce) return;
-
-      info.historial.forEach(item => {
-        if (!item.accion || item.accion === "reiniciado" || item.accion === "normal") return;
-
-        eventosBD.push({
-          codigo,
-          nombre: ce.nombre,
-          departamento: ce.departamento,
-          municipio: ce.municipio,
-          distrito: ce.distrito,
-          accion: item.accion,
-          desmontado: Boolean(item.desmontado),
-          fecha: item.fecha || "",
-          usuario: (item.usuario || "Sin usuario").trim(),
-          registradoEn: item.registradoEn || ""
-        });
-      });
-    });
-
+    reconstruirEventosDesdeBD();
     poblarFiltros();
     aplicarFiltros();
 
@@ -85,6 +96,9 @@ async function iniciarEstadisticas() {
 const jerarquiaOficial = api.obtenerJerarquiaOficial();
 
 function poblarFiltros() {
+  const valorPrevio = selUsuario.value;
+  selUsuario.innerHTML = `<option value="TODOS">Todos los usuarios</option>`;
+
   const usuariosUnicos = [...new Set(eventosBD.map(r => r.usuario))].sort((a, b) => a.localeCompare(b, 'es'));
   usuariosUnicos.forEach(u => {
     const opt = document.createElement("option");
@@ -92,16 +106,18 @@ function poblarFiltros() {
     opt.textContent = u;
     selUsuario.appendChild(opt);
   });
+  if (usuariosUnicos.includes(valorPrevio)) selUsuario.value = valorPrevio;
 
-  const deptosOficiales = Object.keys(jerarquiaOficial).sort((a, b) => a.localeCompare(b, 'es'));
-  deptosOficiales.forEach(d => {
-    const opt = document.createElement("option");
-    opt.value = d;
-    opt.textContent = d;
-    selDepto.appendChild(opt);
-  });
-
-  actualizarSelectorMunicipios();
+  if (selDepto.options.length <= 1) {
+    const deptosOficiales = Object.keys(jerarquiaOficial).sort((a, b) => a.localeCompare(b, 'es'));
+    deptosOficiales.forEach(d => {
+      const opt = document.createElement("option");
+      opt.value = d;
+      opt.textContent = d;
+      selDepto.appendChild(opt);
+    });
+    actualizarSelectorMunicipios();
+  }
 }
 
 function actualizarSelectorMunicipios() {
@@ -163,6 +179,9 @@ function aplicarFiltros() {
   const mSel = selMuni.value;
   const distSel = selDistrito.value;
 
+  seleccionadosSet.clear();
+  chkSeleccionarTodos.checked = false;
+
   eventosFiltrados = eventosBD.filter(r => {
     if (fInicio && (!r.fecha || r.fecha < fInicio)) return false;
     if (fFin && (!r.fecha || r.fecha > fFin)) return false;
@@ -193,22 +212,20 @@ function aplicarFiltros() {
   renderTablaMunicipios(catalogoFiltrado, eventosFiltrados);
   renderTablaDistritos(catalogoFiltrado, eventosFiltrados);
   renderTablaDetalle(eventosFiltrados);
+  actualizarBarraEdicion();
 }
 
 function renderKPIs(catalogoBase, filtrados) {
   const totalCE = catalogoBase.length;
 
-  // 1. Cobertura Visitados (Visitado + Intervenido desmontado)
   const eventosVisitaCob = filtrados.filter(esCuentaVisitado);
   const cesUnicosVisitados = new Set(eventosVisitaCob.map(r => r.codigo)).size;
   const pctVisitados = totalCE > 0 ? ((cesUnicosVisitados / totalCE) * 100).toFixed(2) : "0.00";
 
-  // 2. Cobertura Remota (Remoto + Intervenido no desmontado + Cerrado)
   const eventosRemotoCob = filtrados.filter(esCuentaRemoto);
   const cesUnicosRemoto = new Set(eventosRemotoCob.map(r => r.codigo)).size;
   const pctRemotos = totalCE > 0 ? ((cesUnicosRemoto / totalCE) * 100).toFixed(2) : "0.00";
 
-  // 3. Desglose literal de Intervenidos / Desmontados / Cerrados
   const intervenidos = filtrados.filter(r => r.accion === "intervenido").length;
   const desmontados = filtrados.filter(r => r.desmontado).length;
   const cerrados = filtrados.filter(r => r.accion === "cerrado").length;
@@ -401,7 +418,7 @@ function renderTablaDetalle(filtrados) {
   document.getElementById("totalDetalle").textContent = filtrados.length;
 
   if (!filtrados.length) {
-    tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; color:#64748b;">No hay gestiones para los filtros seleccionados.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="11" style="text-align:center; color:#64748b;">No hay gestiones para los filtros seleccionados.</td></tr>`;
     return;
   }
 
@@ -411,20 +428,211 @@ function renderTablaDetalle(filtrados) {
     return b.registradoEn.localeCompare(a.registradoEn);
   });
 
-  tbody.innerHTML = ordenados.map(r => `
-    <tr>
-      <td><a href="index.html?ce=${encodeURIComponent(r.codigo)}" target="_blank" style="font-weight:700; color:#1b365d;">${escaparHTML(r.codigo)}</a></td>
-      <td>${escaparHTML(r.nombre)}</td>
-      <td>${escaparHTML(r.departamento)}</td>
-      <td>${escaparHTML(r.municipio)}</td>
-      <td>${escaparHTML(r.distrito)}</td>
-      <td>${formatearPillGestion(r)}</td>
-      <td>${r.desmontado ? `<span class="pill-estado pill-desmontado">🔧 SÍ</span>` : `<span style="color:#94a3b8;">No</span>`}</td>
-      <td>${escaparHTML(r.fecha)}</td>
-      <td><strong>${escaparHTML(r.usuario)}</strong></td>
-    </tr>
-  `).join("");
+  tbody.innerHTML = ordenados.map(r => {
+    const marcado = seleccionadosSet.has(r.uid);
+    return `
+      <tr class="${marcado ? 'fila-seleccionada' : ''}" id="fila_${r.uid}">
+        <td style="text-align:center;">
+          <input type="checkbox" class="chk-fila-gestion" data-uid="${r.uid}" ${marcado ? 'checked' : ''}>
+        </td>
+        <td><a href="index.html?ce=${encodeURIComponent(r.codigo)}" target="_blank" style="font-weight:700; color:#1b365d;">${escaparHTML(r.codigo)}</a></td>
+        <td>${escaparHTML(r.nombre)}</td>
+        <td>${escaparHTML(r.departamento)}</td>
+        <td>${escaparHTML(r.municipio)}</td>
+        <td>${escaparHTML(r.distrito)}</td>
+        <td>${formatearPillGestion(r)}</td>
+        <td>${r.desmontado ? `<span class="pill-estado pill-desmontado">🔧 SÍ</span>` : `<span style="color:#94a3b8;">No</span>`}</td>
+        <td>${escaparHTML(r.fecha)}</td>
+        <td><strong>${escaparHTML(r.usuario)}</strong></td>
+        <td style="text-align:center;">
+          <button type="button" class="btn-borrar-fila" onclick="window.eliminarRegistroUnico('${r.uid}')" title="Eliminar este registro">🗑️ Borrar</button>
+        </td>
+      </tr>
+    `;
+  }).join("");
+
+  tbody.querySelectorAll(".chk-fila-gestion").forEach(chk => {
+    chk.addEventListener("change", (e) => {
+      const uid = e.target.dataset.uid;
+      const fila = document.getElementById(`fila_${uid}`);
+      if (e.target.checked) {
+        seleccionadosSet.add(uid);
+        fila?.classList.add("fila-seleccionada");
+      } else {
+        seleccionadosSet.delete(uid);
+        fila?.classList.remove("fila-seleccionada");
+        chkSeleccionarTodos.checked = false;
+      }
+      actualizarBarraEdicion();
+    });
+  });
 }
+
+function actualizarBarraEdicion() {
+  const cant = seleccionadosSet.size;
+  if (cant > 0) {
+    barraEdicionLote.classList.add("visible");
+    contadorSeleccionados.textContent = `${cant} registro(s) seleccionado(s)`;
+  } else {
+    barraEdicionLote.classList.remove("visible");
+  }
+}
+
+// ==========================================
+// RECALCULAR Y GUARDAR CAMBIOS EN FIREBASE
+// ==========================================
+function calcularEstadoResumenDesdeHistorial(historial) {
+  const activos = historial.filter(h => h.accion && h.accion !== "reiniciado" && h.accion !== "normal");
+  if (activos.length === 0) {
+    return {
+      estado: "normal",
+      desmontado: false,
+      fechaVisita: null,
+      usuario: db.usuarioActual || "Sistema"
+    };
+  }
+
+  const ultimo = activos[activos.length - 1];
+  const tieneVisitado = activos.some(h => h.accion === "visitado");
+  let estadoFinal = ultimo.accion;
+  if (tieneVisitado && estadoFinal === "remoto") {
+    estadoFinal = "visitado";
+  }
+
+  return {
+    estado: estadoFinal,
+    desmontado: Boolean(ultimo.desmontado),
+    fechaVisita: ultimo.fecha || null,
+    usuario: ultimo.usuario || db.usuarioActual || "Sistema"
+  };
+}
+
+async function ejecutarOperacionEnFirestore(uidsObjetivo, modoOperacion, opciones = {}) {
+  if (!uidsObjetivo.length) return;
+
+  try {
+    await db.asegurarSesion();
+  } catch (err) {
+    alert(err.message);
+    return;
+  }
+
+  // Agrupar índices por código de escuela para escribir 1 sola vez por CE en Firestore
+  const mapaPorCE = {};
+  uidsObjetivo.forEach(uid => {
+    const ev = eventosBD.find(x => x.uid === uid);
+    if (!ev) return;
+    if (!mapaPorCE[ev.codigo]) mapaPorCE[ev.codigo] = [];
+    mapaPorCE[ev.codigo].push(ev.historialIndex);
+  });
+
+  const codigosAfectados = Object.keys(mapaPorCE);
+  progresoEdicionLote.style.display = "block";
+
+  let procesados = 0;
+  for (const codigo of codigosAfectados) {
+    procesados++;
+    progresoEdicionLote.textContent = `⏳ Actualizando Firebase (${procesados} de ${codigosAfectados.length} centros educativos)...`;
+
+    const indices = new Set(mapaPorCE[codigo]);
+    const infoActual = db.getEstado(codigo);
+    let nuevoHistorial = [...infoActual.historial];
+
+    if (modoOperacion === "eliminar") {
+      nuevoHistorial = nuevoHistorial.filter((_, idx) => !indices.has(idx));
+    } else if (modoOperacion === "modificar") {
+      nuevoHistorial = nuevoHistorial.map((item, idx) => {
+        if (!indices.has(idx)) return item;
+        const actualizado = { ...item };
+        if (opciones.nuevoTipo) {
+          actualizado.accion = opciones.nuevoTipo;
+          if (opciones.nuevoTipo !== "intervenido") actualizado.desmontado = false;
+        }
+        if (opciones.nuevaFecha) {
+          actualizado.fecha = opciones.nuevaFecha;
+        }
+        return actualizado;
+      });
+    }
+
+    const resumen = calcularEstadoResumenDesdeHistorial(nuevoHistorial);
+    const payload = {
+      estado: resumen.estado,
+      desmontado: resumen.desmontado,
+      fechaVisita: resumen.fechaVisita,
+      usuario: resumen.usuario,
+      historial: nuevoHistorial,
+      ultimaActualizacion: firebase.firestore.FieldValue.serverTimestamp()
+    };
+
+    await db.db.collection("centros_educativos").doc(String(codigo)).set(payload, { merge: true });
+
+    // Actualizar memoria y caché local inmediatamente
+    db.estadosCE[codigo] = {
+      estado: resumen.estado,
+      desmontado: resumen.desmontado,
+      fechaVisita: resumen.fechaVisita,
+      usuario: resumen.usuario,
+      historial: nuevoHistorial
+    };
+  }
+
+  db.guardarCacheLocal();
+  reconstruirEventosDesdeBD();
+  poblarFiltros();
+  aplicarFiltros();
+
+  progresoEdicionLote.textContent = `✅ Operación completada en ${codigosAfectados.length} centro(s) educativo(s).`;
+  setTimeout(() => { progresoEdicionLote.style.display = "none"; }, 3500);
+}
+
+window.eliminarRegistroUnico = async (uid) => {
+  const ev = eventosBD.find(x => x.uid === uid);
+  if (!ev) return;
+  const confirmar = confirm(`¿Eliminar el registro [${ev.accion.toUpperCase()}] del ${ev.fecha} en ${ev.codigo} - ${ev.nombre}?`);
+  if (!confirmar) return;
+
+  await ejecutarOperacionEnFirestore([uid], "eliminar");
+};
+
+document.getElementById("btnEliminarSeleccionados").addEventListener("click", async () => {
+  const uids = [...seleccionadosSet];
+  if (!uids.length) return;
+  const confirmar = confirm(`¿Seguro que deseas ELIMINAR PERMANENTEMENTE ${uids.length} registro(s) seleccionado(s) de Firebase?`);
+  if (!confirmar) return;
+
+  await ejecutarOperacionEnFirestore(uids, "eliminar");
+});
+
+document.getElementById("btnAplicarCambiosLote").addEventListener("click", async () => {
+  const uids = [...seleccionadosSet];
+  if (!uids.length) return;
+
+  const nuevoTipo = document.getElementById("selectNuevoTipoLote").value;
+  const nuevaFecha = document.getElementById("inputNuevaFechaLote").value;
+
+  if (!nuevoTipo && !nuevaFecha) {
+    alert("Selecciona un nuevo tipo de gestión o una nueva fecha para aplicar.");
+    return;
+  }
+
+  const confirmar = confirm(`¿Actualizar ${uids.length} registro(s) seleccionado(s) en Firebase?`);
+  if (!confirmar) return;
+
+  await ejecutarOperacionEnFirestore(uids, "modificar", { nuevoTipo, nuevaFecha });
+  document.getElementById("selectNuevoTipoLote").value = "";
+  document.getElementById("inputNuevaFechaLote").value = "";
+});
+
+chkSeleccionarTodos.addEventListener("change", (e) => {
+  const marcar = e.target.checked;
+  seleccionadosSet.clear();
+  if (marcar) {
+    eventosFiltrados.forEach(r => seleccionadosSet.add(r.uid));
+  }
+  renderTablaDetalle(eventosFiltrados);
+  actualizarBarraEdicion();
+});
 
 function exportarCSV() {
   if (!eventosFiltrados.length) return alert("No hay datos filtrados para exportar.");
@@ -469,6 +677,7 @@ selMuni.addEventListener("change", () => {
 });
 selDistrito.addEventListener("change", aplicarFiltros);
 selTipo.addEventListener("change", aplicarFiltros);
+selUsuario.addEventListener("change", aplicarFiltros);
 
 document.getElementById("btnFiltrar").addEventListener("click", aplicarFiltros);
 document.getElementById("btnLimpiar").addEventListener("click", () => {

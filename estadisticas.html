@@ -137,6 +137,10 @@
       background: #f8fafc;
     }
 
+    .tabla-datos tr.fila-seleccionada td {
+      background: #fef2f2;
+    }
+
     .barra-progreso {
       width: 100%;
       height: 7px;
@@ -195,6 +199,76 @@
       background: #f1f5f9;
       color: #475569;
     }
+
+    /* Barra de edición / eliminación masiva en Bitácora */
+    .barra-edicion-lote {
+      display: none;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      background: #fff1f2;
+      border: 1px solid #fecdd3;
+      border-radius: 9px;
+      padding: 10px 14px;
+      margin-top: 12px;
+      font-size: 13px;
+    }
+
+    .barra-edicion-lote.visible {
+      display: flex;
+    }
+
+    .grupo-acciones-lote {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .barra-edicion-lote select,
+    .barra-edicion-lote input[type="date"] {
+      padding: 6px 9px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      font-size: 12.5px;
+      background: #fff;
+    }
+
+    .btn-accion-mini {
+      padding: 6px 11px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      border: 1px solid transparent;
+    }
+
+    .btn-modificar-lote {
+      background: #14375E;
+      color: #fff;
+    }
+
+    .btn-eliminar-lote {
+      background: #dc2626;
+      color: #fff;
+    }
+
+    .btn-borrar-fila {
+      background: #fee2e2;
+      color: #991b1b;
+      border: 1px solid #fecaca;
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-borrar-fila:hover {
+      background: #dc2626;
+      color: #fff;
+    }
   </style>
 </head>
 
@@ -205,7 +279,7 @@
       <span class="eyebrow">Ministerio de Educación</span>
     </div>
     <h1>Panel de Estadísticas y Seguimiento</h1>
-    <p class="sub">Consulta visitas presenciales, cobertura remota, intervenciones, equipos desmontados y avance territorial.</p>
+    <p class="sub">Consulta visitas presenciales, cobertura remota, intervenciones, equipos desmontados y depura registros en lote.</p>
 
     <nav class="subnav">
       <a href="index.html">🔎 Buscar por código o nombre</a>
@@ -376,20 +450,45 @@
       </div>
     </div>
 
-    <!-- TABLA DETALLADA DE EVENTOS -->
+    <!-- TABLA DETALLADA DE EVENTOS CON EDICIÓN Y ELIMINACIÓN EN LOTE -->
     <div class="panel">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
         <div>
           <h2 style="margin:0;">📋 Bitácora Detallada de Gestiones (<span id="totalDetalle">0</span>)</h2>
-          <p class="desc" style="margin:4px 0 0 0;">Muestra cada visita, soporte remoto o intervención por fecha y técnico.</p>
+          <p class="desc" style="margin:4px 0 0 0;">Marca las casillas para <strong>eliminar</strong> o <strong>corregir tipo/fecha</strong> en bloque directamente en Firebase.</p>
         </div>
         <button class="btn-super-fetch" id="btnExportarCSV" style="width:auto; margin:0;">📥 Exportar a Excel (CSV)</button>
       </div>
 
-      <div class="tabla-wrapper" style="max-height: 450px;">
+      <!-- BARRA DE ACCIONES EN LOTE -->
+      <div class="barra-edicion-lote" id="barraEdicionLote">
+        <div style="font-weight:700; color:#991b1b;" id="contadorSeleccionados">0 registros seleccionados</div>
+
+        <div class="grupo-acciones-lote">
+          <select id="selectNuevoTipoLote" title="Cambiar estado de los seleccionados">
+            <option value="">— Cambiar tipo a... —</option>
+            <option value="remoto">💻 Remoto</option>
+            <option value="visitado">✓ Visitado</option>
+            <option value="intervenido">🟠 Intervenido</option>
+            <option value="cerrado">🔴 Cerrado</option>
+          </select>
+
+          <input type="date" id="inputNuevaFechaLote" title="Opcional: asignar nueva fecha a los seleccionados">
+
+          <button type="button" class="btn-accion-mini btn-modificar-lote" id="btnAplicarCambiosLote">💾 Aplicar cambios</button>
+          <button type="button" class="btn-accion-mini btn-eliminar-lote" id="btnEliminarSeleccionados">🗑️ Eliminar seleccionados</button>
+        </div>
+      </div>
+
+      <div id="progresoEdicionLote" style="display:none; margin-top:10px; padding:9px 12px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; font-size:13px; color:#1e3a8a; font-weight:600;"></div>
+
+      <div class="tabla-wrapper" style="max-height: 480px;">
         <table class="tabla-datos">
           <thead>
             <tr>
+              <th style="width:32px; text-align:center;">
+                <input type="checkbox" id="chkSeleccionarTodos" title="Seleccionar todos los filtrados">
+              </th>
               <th>INFRA</th>
               <th>Centro Educativo</th>
               <th>Departamento</th>
@@ -399,6 +498,7 @@
               <th>Desmontado</th>
               <th>Fecha</th>
               <th>Técnico</th>
+              <th style="width:65px; text-align:center;">Acción</th>
             </tr>
           </thead>
           <tbody id="tbodyDetalle"></tbody>
@@ -407,12 +507,14 @@
     </div>
   </main>
 
+  <div id="toast"></div>
+
   <!-- Librerías de Firebase -->
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
 
   <!-- Lógica modular del panel -->
-  <script type="module" src="js/estadisticas.js?v=3"></script>
+  <script type="module" src="js/estadisticas.js?v=4"></script>
 </body>
 
 </html>
