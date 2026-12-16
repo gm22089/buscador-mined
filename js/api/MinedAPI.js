@@ -25,7 +25,7 @@ const ESTRUCTURA_TERRITORIAL = {
     "CHALATENANGO SUR": ["CHALATENANGO", "ARCATAO", "AZACUALPA", "COMALAPA", "CONCEPCION QUEZALTEPEQUE", "EL CARRIZAL", "LA LAGUNA", "LAS VUELTAS", "NOMBRE DE JESUS", "NUEVA TRINIDAD", "OJOS DE AGUA", "POTONICO", "SAN ANTONIO DE LA CRUZ", "SAN ANTONIO LOS RANCHOS", "SAN FRANCISCO LEMPA", "SAN ISIDRO LABRADOR", "SAN JOSE CANCASQUE", "SAN MIGUEL DE MERCEDES", "SAN JOSE LAS FLORES", "SAN LUIS DEL CARMEN"]
   },
   "CUSCATLAN": {
-    "CUSCATLAN NORTE": ["SUCHITOTO", "SAN JOSE GUAYABAL", "ORATORIO DE CONCEPCION", "SAN BARTOLOME PERULAPAN", "SAN PEDRO PERULAPAN"],
+    "CUSCATLAN NORTE": ["SUCHITOTO", "SAN JOSE GUAYABAL", "ORATORIO DE CONCEPCION", "SAN BARTOLOME PERULAPIA", "SAN PEDRO PERULAPAN"],
     "CUSCATLAN SUR": ["COJUTEPEQUE", "SAN RAFAEL CEDROS", "CANDELARIA", "MONTE SAN JUAN", "EL CARMEN", "SAN CRISTOBAL", "SANTA CRUZ MICHAPA", "SAN RAMON", "EL ROSARIO", "SANTA CRUZ ANALQUITO", "TENANCINGO"]
   },
   "CABANAS": {
@@ -71,6 +71,16 @@ const ESTRUCTURA_TERRITORIAL = {
     "MORAZAN NORTE": ["ARAMBALA", "CACAOPERA", "CORINTO", "EL ROSARIO", "JOATECA", "JOCOAITIQUE", "MEANGUERA", "PERQUIN", "SAN FERNANDO", "SAN ISIDRO", "TOROLA"],
     "MORAZAN SUR": ["CHILANGA", "DELICIAS DE CONCEPCION", "EL DIVISADERO", "GUALOCOCTI", "GUATAJIAGUA", "JOCORO", "LOLOTIQUILLO", "OSICALA", "SAN CARLOS", "SAN FRANCISCO GOTERA", "SAN SIMON", "SENSEMBRA", "SOCIEDAD", "YAMABAL", "YOLOAIQUIN"]
   }
+};
+
+// Alias para unificar variantes cortas/largas o errores históricos del dataset
+const ALIAS_DISTRITOS = {
+  "SAN BARTOLOME PERULAPAN": "SAN BARTOLOME PERULAPIA",
+  "DELGADO": "CIUDAD DELGADO",
+  "CANCASQUE": "SAN JOSE CANCASQUE",
+  "LAS FLORES": "SAN JOSE LAS FLORES",
+  "SAN JOSE": "SAN JOSE LA FUENTE",
+  "SAN ANTONIO": "SAN ANTONIO DEL MOSCO"
 };
 
 // Nombres de presentación con tildes oficiales
@@ -129,9 +139,14 @@ export class MinedAPI {
   resolverUbicacionOficial(deptoRaw, muniRaw, distritoRaw) {
     const dep = this.limpiarClave(deptoRaw);
     const mun = this.limpiarClave(muniRaw);
-    const dist = this.limpiarClave(distritoRaw);
+    const distCrudo = this.limpiarClave(distritoRaw);
 
-    if (!dist) return null;
+    if (!distCrudo) return null;
+
+    // Normalizar mediante alias (excepto "SAN JOSE" si pertenece a otro departamento)
+    const dist = (distCrudo === "SAN JOSE" && dep && dep !== "LA UNION")
+      ? distCrudo
+      : (ALIAS_DISTRITOS[distCrudo] || distCrudo);
 
     // 1. Buscar primero dentro del departamento reportado por la fila (desambigua distritos repetidos)
     if (ESTRUCTURA_TERRITORIAL[dep]) {
@@ -338,8 +353,8 @@ export class MinedAPI {
 
   // Descarga el catálogo completo aplicando estrictamente la estructura oficial
   async obtenerCatalogoCompleto() {
-    const CACHE_KEY = "catalogo_completo_mined_v3";
-    const CACHE_TIME_KEY = "catalogo_completo_time_v3";
+    const CACHE_KEY = "catalogo_completo_mined_v4";
+    const CACHE_TIME_KEY = "catalogo_completo_time_v4";
     const limiteTiempo = 24 * 60 * 60 * 1000;
     const ahora = Date.now();
 
